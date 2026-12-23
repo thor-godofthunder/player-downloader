@@ -9,6 +9,7 @@ RUN apt-get update \
       ffmpeg \
       ca-certificates \
       curl \
+      unzip \
  && rm -rf /var/lib/apt/lists/*
 
 # optional: deno for yt-dlp JS signature solving
