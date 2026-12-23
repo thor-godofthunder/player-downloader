@@ -1760,7 +1760,7 @@ def main():
     app = (
         Application.builder()
         .token(BOT_TOKEN)
-        .base_url(f"{LOCAL_API_URL}/bot")
+        .base_url(LOCAL_API_URL)
         .local_mode(True)
         .read_timeout(120)
         .write_timeout(600)
