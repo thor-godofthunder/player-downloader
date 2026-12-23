@@ -1,0 +1,17 @@
+[Unit]
+Description=Downloader Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/dlbot
+ExecStart=/usr/bin/python3 /opt/dlbot/main.py
+Restart=on-failure
+RestartSec=5
+EnvironmentFile=/opt/dlbot/.env
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
