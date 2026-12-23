@@ -498,10 +498,6 @@ def pill(label: str, data: str, url: str | None = None) -> InlineKeyboardButton:
     return InlineKeyboardButton(label, callback_data=data)
 
 
-def back_row(label: str = "⚪  Back", data: str = "adm:panel") -> list[InlineKeyboardButton]:
-    return [pill(label, data)]
-
-
 # ─── DOWNLOADERS ──────────────────────────────────────────────────────────────
 def _yt_progress_hook(job_id: str):
     def hook(d: dict) -> None:
@@ -948,7 +944,7 @@ def kb_ig() -> InlineKeyboardMarkup:
     ])
 
 
-def kb_queue(refresh: bool = False) -> InlineKeyboardMarkup:
+def kb_queue() -> InlineKeyboardMarkup:
     rows = []
     for jid, info in list(running_jobs.items())[:8]:
         uid = info["user_id"]
@@ -965,7 +961,6 @@ def kb_cancel(cb: str) -> InlineKeyboardMarkup:
 
 # ─── MESSAGE BUILDERS ─────────────────────────────────────────────────────────
 def build_admin_main() -> str:
-    c = cfg()
     uptime = int(time.time() - load_data().get("started_at", time.time()))
     h, rem = divmod(uptime, 3600)
     m, s = divmod(rem, 60)
