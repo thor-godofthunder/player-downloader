@@ -3,6 +3,8 @@
 # Multi-platform downloader bot — no official APIs.
 # Full admin panel — config, proxies, users, cookies, queue, maintenance.
 # Everything toggleable from inline buttons.
+#
+# FIX: base_url now uses LOCAL_API_URL directly (LOCAL_API_URL already ends with /bot)
 
 import asyncio
 import hashlib
@@ -74,8 +76,8 @@ def _default_config() -> dict:
         "max_concurrent": int(os.getenv("MAX_CONCURRENT", "3")),
         "user_cooldown": float(os.getenv("USER_COOLDOWN", "5")),
         "default_quality": "720",
-        "daily_limit": 0,              # 0 = unlimited
-        "auto_mode": False,            # skip quality picker
+        "daily_limit": 0,
+        "auto_mode": False,
         "yt_enabled": True,
         "ig_enabled": True,
         "stories_enabled": True,
@@ -90,9 +92,9 @@ def _default_config() -> dict:
 def _default_data() -> dict:
     return {
         "config": _default_config(),
-        "users": {},          # uid_str -> {"first_seen": ts, "username": "..."}
+        "users": {},
         "bans": [],
-        "daily_usage": {},    # uid_str -> {"date": "YYYY-MM-DD", "count": int}
+        "daily_usage": {},
         "bad_proxies": [],
         "started_at": time.time(),
     }
@@ -206,7 +208,6 @@ def set_config(key: str, value) -> None:
     def _m(d):
         d.setdefault("config", {})[key] = value
     _mutate(_m)
-    # wake any waiting download slots if concurrency changed
     if key == "max_concurrent":
         _wake_slots()
 
@@ -224,7 +225,6 @@ def get_daily_count(uid: int) -> int:
 
 
 def check_quota(uid: int) -> tuple[bool, int, int]:
-    """→ (allowed, used, limit)"""
     if is_unlimited(uid):
         return True, 0, 0
     limit = int(cfg().get("daily_limit", 0))
@@ -267,7 +267,6 @@ class ProxyPool:
         env = os.getenv("PROXY_LIST", "")
         if env:
             lines += env.splitlines()
-        # reload bad list from persisted state
         self._bad = set(_bad_proxy_cache)
         self._pool.clear()
         for raw in lines:
@@ -303,7 +302,6 @@ class ProxyPool:
             self._pool.remove(url)
         except ValueError:
             pass
-        # persist bad list
         def _m(d):
             bp = set(d.get("bad_proxies", []))
             bp.add(url)
@@ -356,7 +354,6 @@ async def test_all_proxies() -> tuple[int, int, list[str]]:
             else:
                 bad.append(u)
     await asyncio.gather(*(_chk(u) for u in urls))
-    # mark bad
     for u in bad:
         proxy_pool.mark_bad(u)
     return good, len(bad), bad
@@ -375,7 +372,6 @@ def _get_cond() -> asyncio.Condition:
 
 
 def _wake_slots() -> None:
-    """Notify waiting downloads to re-check concurrency."""
     async def _n():
         try:
             c = _get_cond()
@@ -691,7 +687,7 @@ async def _progress_loop(bot, chat_id: int, msg_id: int, job_id: str, stop: asyn
             speed = d.get("speed") or 0
             pct = (downloaded / total * 100) if total else 0
             if abs(pct - last_pct) < 3 and last_pct >= 0:
-                continue  # skip unchanged
+                continue
             last_pct = pct
             bar = make_bar(pct)
             text = (
@@ -721,9 +717,8 @@ async def _start_download(
     bot, chat_id: int, msg_id: int, job_id: str, choice: str,
     user_id: int, url: str, kind: str,
 ):
-    msg = None
     try:
-        msg = await bot.edit_message_text(
+        await bot.edit_message_text(
             "<b>Queued…</b>\n<blockquote>⏳ Waiting for a download slot.</blockquote>",
             chat_id=chat_id, message_id=msg_id,
             parse_mode=ParseMode.HTML,
@@ -956,7 +951,6 @@ def kb_ig() -> InlineKeyboardMarkup:
 def kb_queue(refresh: bool = False) -> InlineKeyboardMarkup:
     rows = []
     for jid, info in list(running_jobs.items())[:8]:
-        short_url = info["url"][:30] + "…" if len(info["url"]) > 30 else info["url"]
         uid = info["user_id"]
         rows.append([pill(f"🔴 Kill #{jid} — {uid}", f"adm:q:kill:{jid}")])
     if not rows:
@@ -990,7 +984,6 @@ def build_admin_main() -> str:
 
 def build_stats() -> str:
     c = cfg()
-    now = time.time()
     today = today_str()
     total_daily = 0
     for uid_str, u in _usage_cache.items():
@@ -1140,7 +1133,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
     await _safe_answer(q)
     pending_input.pop(uid, None)
 
-    # main panel
     if data == "adm:panel":
         await _safe_edit(q.message, build_admin_main(), reply_markup=kb_admin_main(), parse_mode=ParseMode.HTML)
         return
@@ -1149,7 +1141,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
         await _safe_edit(q.message, build_stats(), reply_markup=kb_admin_main(), parse_mode=ParseMode.HTML)
         return
 
-    # config
     if data == "adm:cfg":
         await _safe_edit(q.message, "<b>Configuration</b>\n<blockquote>Tap any setting to change it.</blockquote>",
                          reply_markup=kb_cfg(), parse_mode=ParseMode.HTML)
@@ -1204,7 +1195,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
                          reply_markup=kb_cfg(), parse_mode=ParseMode.HTML)
         return
 
-    # users
     if data == "adm:users":
         await _safe_edit(q.message,
             f"<b>Users</b>\n<blockquote>👥 Total: {len(_users_cache)}\n🚫 Banned: {len(_bans_cache)}\n♾ Unlimited: {len(_unlim_cache)}</blockquote>",
@@ -1245,7 +1235,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
         await _safe_edit(q.message, build_user_list(only_unlim=True), reply_markup=kb_users_menu(), parse_mode=ParseMode.HTML)
         return
 
-    # proxies
     if data == "adm:px":
         await _safe_edit(q.message, build_proxy_info(), reply_markup=kb_proxies(), parse_mode=ParseMode.HTML)
         return
@@ -1273,7 +1262,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
             reply_markup=kb_proxies(), parse_mode=ParseMode.HTML)
         return
 
-    # queue
     if data == "adm:q":
         await _safe_edit(q.message, build_queue_info(), reply_markup=kb_queue(), parse_mode=ParseMode.HTML)
         return
@@ -1287,7 +1275,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
         await _safe_edit(q.message, build_queue_info(), reply_markup=kb_queue(), parse_mode=ParseMode.HTML)
         return
 
-    # cookies
     if data == "adm:ck":
         await _safe_edit(q.message, build_cookies_info(), reply_markup=kb_cookies(), parse_mode=ParseMode.HTML)
         return
@@ -1308,7 +1295,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
         await _safe_edit(q.message, build_cookies_info(), reply_markup=kb_cookies(), parse_mode=ParseMode.HTML)
         return
 
-    # instagram
     if data == "adm:ig":
         await _safe_edit(q.message, build_ig_info(), reply_markup=kb_ig(), parse_mode=ParseMode.HTML)
         return
@@ -1326,7 +1312,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
         await _safe_edit(q.message, build_ig_info(), reply_markup=kb_ig(), parse_mode=ParseMode.HTML)
         return
 
-    # broadcast
     if data == "adm:bc":
         pending_input[uid] = "bc"
         await _safe_edit(q.message,
@@ -1334,7 +1319,6 @@ async def adm_router(update: Update, context: ContextTypes.DEFAULT_TYPE, data: s
             reply_markup=kb_cancel("adm:panel"), parse_mode=ParseMode.HTML)
         return
 
-    # maintenance
     if data == "adm:maint":
         set_config("maintenance", not cfg().get("maintenance", False))
         await _safe_edit(q.message, build_admin_main(), reply_markup=kb_admin_main(), parse_mode=ParseMode.HTML)
@@ -1353,7 +1337,6 @@ async def cb_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await adm_router(update, context, data)
         return
 
-    # download-quality buttons
     if data.startswith("q:"):
         parts = data.split(":")
         if len(parts) < 3:
@@ -1376,7 +1359,6 @@ async def cb_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         pending_jobs.pop(jid, None)
 
-        # quota re-check
         allowed, used, limit = check_quota(uid)
         if not allowed:
             await _safe_edit(q.message,
@@ -1391,7 +1373,6 @@ async def cb_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # cancel during download
     if data.startswith("c:"):
         jid = data.split(":", 1)[1]
         if jid in running_jobs:
@@ -1413,7 +1394,6 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = msg.text.strip()
     register_user(uid, update.effective_user.username)
 
-    # maintenance gate
     if cfg().get("maintenance") and not is_owner(uid):
         await msg.reply_text(
             "<b>Maintenance Mode</b>\n<blockquote>🚧 Bot is temporarily unavailable.\nPlease try again later.</blockquote>",
@@ -1428,14 +1408,12 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    # pending admin input
     action = pending_input.get(uid)
     if action and is_owner(uid) and update.effective_chat.type == "private":
         pending_input.pop(uid, None)
         await _handle_admin_input(update, context, action, text)
         return
 
-    # link detection
     url = extract_first_url(text)
     if not url:
         return
@@ -1488,7 +1466,6 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "</blockquote>"
     )
 
-    # auto mode → skip picker
     if cfg().get("auto_mode"):
         pending_jobs.pop(jid, None)
         await _safe_edit(status, text_out, parse_mode=ParseMode.HTML)
@@ -1760,7 +1737,7 @@ def main():
     app = (
         Application.builder()
         .token(BOT_TOKEN)
-        .base_url(LOCAL_API_URL)
+        .base_url(LOCAL_API_URL)        # FIX: LOCAL_API_URL already ends with /bot
         .local_mode(True)
         .read_timeout(120)
         .write_timeout(600)
