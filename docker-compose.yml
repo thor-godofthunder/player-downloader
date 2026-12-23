@@ -36,16 +36,6 @@ services:
     networks:
       - dl_net
 
-  # optional: YouTube PO token provider — beats "Sign in to confirm" bot checks
-  # bgutil-pot:
-  #   image: brainicism/bgutil-ytdlp-pot-provider:latest
-  #   container_name: dl_bot_pot
-  #   restart: unless-stopped
-  #   ports:
-  #     - "4416:4416"
-  #   networks:
-  #     - dl_net
-
 volumes:
   telegram-bot-api-data:
 
